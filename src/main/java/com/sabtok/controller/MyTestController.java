@@ -9,11 +9,12 @@ import com.sabtok.entity.TestQuestion;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
 import java.util.*;
-import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
 
 @RestController
@@ -54,26 +55,32 @@ public class MyTestController {
 
     @PostMapping("/generate1")
     public MyTest generateTest1(@RequestBody MyTestSearchRequest myTestSearchRequest) {
-
-        int numberOfQuestionsForTest = 5;
-        if (myTestSearchRequest.getNoOfQuestions() != null) {
-            numberOfQuestionsForTest = myTestSearchRequest.getNoOfQuestions();
+        if (myTestSearchRequest == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Question filters are required");
         }
+
+        int numberOfQuestionsForTest = myTestSearchRequest.getNoOfQuestions() == null
+                ? 5 : myTestSearchRequest.getNoOfQuestions();
+        if (numberOfQuestionsForTest <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Number of questions must be greater than zero");
+        }
+
         MyTest myTest = MyTest.builder()
-                 .name(myTestSearchRequest.getName())
+                .name(myTestSearchRequest.getName())
                 .testType(myTestSearchRequest.getTestType())
-                 .date(myTestSearchRequest.getDate())
-                 .category(myTestSearchRequest.getCategories().toString())
-                 .subCategory(myTestSearchRequest.getSubCategories().toString())
-                  .skill(myTestSearchRequest.getSkills().toString())
-                .subSkill(myTestSearchRequest.getSkills().toString())
-                .noOfQuestions(myTestSearchRequest.getNoOfQuestions())
+                .date(myTestSearchRequest.getDate())
+                .category(joinFilterValues(myTestSearchRequest.getCategories()))
+                .subCategory(joinFilterValues(myTestSearchRequest.getSubCategories()))
+                .skill(joinFilterValues(myTestSearchRequest.getSkills()))
+                .subSkill(joinFilterValues(myTestSearchRequest.getSubSkills()))
+                .noOfQuestions(numberOfQuestionsForTest)
                 .comments(myTestSearchRequest.getComments())
-                .priority(myTestSearchRequest.getPriorities().toString())
-                .level(myTestSearchRequest.getLevels().toString())
-                 .build();
+                .priority(joinFilterValues(myTestSearchRequest.getPriorities()))
+                .level(joinFilterValues(myTestSearchRequest.getLevels()))
+                .build();
+
         Specification<MyQuestion> spec = MyQuestionSpecificationsV1.getDynamicSearchSpecification(myTestSearchRequest);
-        List<MyQuestion> questions = myQuestionDao.findAll(spec);
+        List<MyQuestion> questions = new ArrayList<>(myQuestionDao.findAll(spec));
         Collections.shuffle(questions);
         List<TestQuestion> selectedQuestions = questions.stream()
                 .limit(numberOfQuestionsForTest)
@@ -88,6 +95,10 @@ public class MyTestController {
 
         myTest.setQuestions(selectedQuestions);
         return myTestDao.save(myTest);
+    }
+
+    private String joinFilterValues(List<String> values) {
+        return values == null || values.isEmpty() ? null : String.join(", ", values);
     }
 
 
